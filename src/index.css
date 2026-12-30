@@ -97,7 +97,7 @@
 	--sb: #08143a;
 	--sc: #1a4a78;
 }
-.sky[data-phase='after'] {
+.sky[data-phase='dawn'] {
 	--sa: #0d1a3c;
 	--sb: #35568c;
 	--sc: #e0a090;

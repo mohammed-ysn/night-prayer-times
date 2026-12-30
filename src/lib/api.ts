@@ -3,10 +3,23 @@ const BASE = 'https://www.londonprayertimes.com/api/times/';
 
 const LONDON_TZ = 'Europe/London';
 
-/** YYYY-MM-DD in London, some hours from now (en-CA formats as ISO). */
-function londonDate(offsetHours = 0): string {
-	const d = new Date(Date.now() + offsetHours * 3_600_000);
-	return new Intl.DateTimeFormat('en-CA', { timeZone: LONDON_TZ }).format(d);
+/** London's date as YYYY-MM-DD (en-CA formats as ISO) and its time as HH:MM. */
+function londonNow() {
+	const now = new Date();
+	return {
+		date: new Intl.DateTimeFormat('en-CA', { timeZone: LONDON_TZ }).format(now),
+		time: new Intl.DateTimeFormat('en-GB', {
+			timeZone: LONDON_TZ,
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23'
+		}).format(now)
+	};
+}
+
+/** The date `days` away from a YYYY-MM-DD one. */
+function addDays(date: string, days: number): string {
+	return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 export interface LondonTimes {
@@ -15,43 +28,53 @@ export interface LondonTimes {
 	isha?: string;
 }
 
+/** Times for the night in progress or, once today's Fajr has passed, the one coming. */
 export async function fetchLondonTimes(): Promise<LondonTimes> {
-	// A night belongs to the day it began until noon the next, matching calculateTimes.
-	const tonight = londonDate(-12);
+	const { date: today, time } = londonNow();
 
-	// Return cached values if already fetched for this night
-	if (localStorage.getItem('apiDate') === tonight) {
-		const m = localStorage.getItem('apiMaghrib');
-		const f = localStorage.getItem('apiFajr');
-		const i = localStorage.getItem('apiIsha');
-		if (m && f && i) return { maghrib: m, fajr: f, isha: i };
+	// The cache is keyed by the night's Maghrib date. Yesterday's night lasts until its Fajr.
+	const cached = localStorage.getItem('apiDate');
+	const m = localStorage.getItem('apiMaghrib');
+	const f = localStorage.getItem('apiFajr');
+	const i = localStorage.getItem('apiIsha');
+	if (m && f && i && (cached === today || (cached === addDays(today, -1) && time < f))) {
+		return { maghrib: m, fajr: f, isha: i };
 	}
 
 	const params = `format=json&key=${KEY}&24hours=true`;
-
 	const get = (date: string) => fetch(`${BASE}?${params}&date=${date}`);
-	const [eveningRes, tomorrowRes] = await Promise.all([get(tonight), get(londonDate(12))]);
-	// The API drops past years, so on the morning of 1 January use that day's Maghrib instead.
-	const todayRes = eveningRes.status === 404 ? await get(londonDate()) : eveningRes;
+	const read = async (res: Response) => {
+		if (!res.ok) throw new Error('API error');
+		return res.json();
+	};
 
-	if (!todayRes.ok || !tomorrowRes.ok) throw new Error('API error');
+	const todayData = await read(await get(today));
+	// Today's Fajr decides which night we're in. Read the clock again: the request may have spanned it.
+	const lastNight = londonNow().time < todayData.fajr;
 
-	const todayData = await todayRes.json();
-	const tomorrowData = await tomorrowRes.json();
+	let evening = todayData;
+	let morning = todayData;
+	if (lastNight) {
+		const res = await get(addDays(today, -1));
+		// The API drops past years, so on 1 January today's Maghrib stands in.
+		if (res.status !== 404) evening = await read(res);
+	} else {
+		morning = await read(await get(addDays(today, 1)));
+	}
 
-	const m: string = todayData.magrib || todayData.maghrib;
-	const f: string = tomorrowData.fajr;
-	const i: string | undefined = todayData.isha || undefined;
+	const maghrib: string = evening.magrib || evening.maghrib;
+	const fajr: string = morning.fajr;
+	const isha: string | undefined = evening.isha || undefined;
 
-	if (!m || !f) throw new Error('Unexpected response format');
+	if (!maghrib || !fajr) throw new Error('Unexpected response format');
 
-	localStorage.setItem('apiDate', tonight);
-	localStorage.setItem('apiMaghrib', m);
-	localStorage.setItem('apiFajr', f);
-	if (i) localStorage.setItem('apiIsha', i);
+	localStorage.setItem('apiDate', lastNight ? addDays(today, -1) : today);
+	localStorage.setItem('apiMaghrib', maghrib);
+	localStorage.setItem('apiFajr', fajr);
+	if (isha) localStorage.setItem('apiIsha', isha);
 	else localStorage.removeItem('apiIsha');
 
-	return { maghrib: m, fajr: f, isha: i };
+	return { maghrib, fajr, isha };
 }
 
 export function getCachedLondonTimes(): LondonTimes | null {

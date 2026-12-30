@@ -8,28 +8,24 @@ export interface PrayerTimes {
 	lastThird: Date;
 }
 
-export function calculateTimes(maghribStr: string, fajrStr: string, ishaStr?: string): PrayerTimes {
-	const now = new Date();
+/** The night in progress or, once Fajr has passed, the one coming. */
+export function calculateTimes(
+	maghribStr: string,
+	fajrStr: string,
+	ishaStr: string | undefined,
+	now: Date
+): PrayerTimes {
 	const [maghribH, maghribM] = maghribStr.split(':').map(Number);
 	const [fajrH, fajrM] = fajrStr.split(':').map(Number);
 
-	const maghribTime = new Date(now);
-	maghribTime.setHours(maghribH, maghribM, 0, 0);
-
+	// The night on screen ends at the next Fajr, and began at the Maghrib before that.
 	const fajrTime = new Date(now);
 	fajrTime.setHours(fajrH, fajrM, 0, 0);
+	if (fajrTime <= now) fajrTime.setDate(fajrTime.getDate() + 1);
 
-	// Fajr is next day if it's before Maghrib
-	if (fajrTime <= maghribTime) {
-		fajrTime.setDate(fajrTime.getDate() + 1);
-	}
-
-	// If current time is before Fajr but after midnight, we're in the "night" period
-	// and should use yesterday's Maghrib as the start
-	if (now < fajrTime && now.getHours() < 12 && maghribTime > now) {
-		maghribTime.setDate(maghribTime.getDate() - 1);
-		fajrTime.setDate(fajrTime.getDate() - 1);
-	}
+	const maghribTime = new Date(fajrTime);
+	maghribTime.setHours(maghribH, maghribM, 0, 0);
+	if (maghribTime >= fajrTime) maghribTime.setDate(maghribTime.getDate() - 1);
 
 	const diff = fajrTime.getTime() - maghribTime.getTime();
 

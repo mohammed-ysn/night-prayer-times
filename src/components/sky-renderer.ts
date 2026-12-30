@@ -56,7 +56,7 @@ const PALETTES: Record<Phase, Palette> = {
 		stars: 0.9,
 		lights: 0.5
 	},
-	after: {
+	dawn: {
 		top: [0.05, 0.09, 0.22],
 		mid: [0.2, 0.33, 0.55],
 		horiz: [0.8, 0.55, 0.55],
@@ -326,7 +326,9 @@ export function createSkyRenderer(canvas: HTMLCanvasElement, getTarget: () => Sk
 		const kf = 1 - Math.exp(-dt / 280);
 		const kp = 1 - Math.exp(-dt / 420);
 		const goal = PALETTES[target.phase];
-		cur.f = lerp(cur.f, target.f, kf);
+		// A setting moon fades where it is, rather than sliding back to the start of the night.
+		if (target.moonOn) cur.f = lerp(cur.f, target.f, kf);
+		else if (cur.moon < 0.01) cur.f = target.f;
 		cur.moon = lerp(cur.moon, target.moonOn ? 1 : 0, kp);
 		cur.pal = {
 			top: lerp3(cur.pal.top, goal.top, kp),

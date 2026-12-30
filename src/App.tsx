@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ManualForm } from '@/components/manual-form';
 import { Skyline } from '@/components/skyline';
 import { SourceToggle } from '@/components/source-toggle';
@@ -30,9 +30,19 @@ export function App() {
 	}, []);
 
 	const times = activeTimes
-		? calculateTimes(activeTimes.maghrib, activeTimes.fajr, activeTimes.isha)
+		? calculateTimes(activeTimes.maghrib, activeTimes.fajr, activeTimes.isha, now)
 		: null;
 	const night = times ? getNight(times, now) : null;
+
+	// Passing Fajr starts a new night, which needs its own London times.
+	const fajr = times?.fajrTime.getTime();
+	const previousFajr = useRef<number>(undefined);
+	useEffect(() => {
+		if (previousFajr.current && Date.now() >= previousFajr.current) {
+			void usePrayerStore.getState().fetchLondon();
+		}
+		previousFajr.current = fajr;
+	}, [fajr]);
 
 	const status =
 		source === 'london' && loading

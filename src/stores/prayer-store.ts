@@ -46,7 +46,8 @@ export const usePrayerStore = create<PrayerState>()(
 
 			chooseSource: (source) => {
 				set({ source });
-				if (source === 'london' && get().fetchState === 'error') void get().fetchLondon();
+				// Retries a failure, and catches a night that rolled over meanwhile. Cached, so cheap.
+				if (source === 'london') void get().fetchLondon();
 			},
 
 			markHelpSeen: () => set({ helpSeen: true }),

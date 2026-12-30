@@ -1,6 +1,6 @@
 import { formatTime, type PrayerTimes } from '@/lib/time';
 
-export type Phase = 'before' | 'isha' | 'between' | 'last' | 'after';
+export type Phase = 'before' | 'isha' | 'between' | 'last' | 'dawn';
 
 export type MarkKey = 'maghrib' | 'isha' | 'third' | 'half' | 'last' | 'fajr';
 
@@ -23,7 +23,7 @@ interface Step {
 	eyebrow: string;
 }
 
-/** Everything the UI needs to know about where we are in the night. */
+/** Everything the UI needs to know about where we are in the night. `now` is before its Fajr. */
 export function getNight(times: PrayerTimes, now: Date) {
 	const start = times.maghribTime.getTime();
 	const span = times.fajrTime.getTime() - start;
@@ -33,7 +33,8 @@ export function getNight(times: PrayerTimes, now: Date) {
 	// Each step counts down to the next mark.
 	const steps: Step[] = [
 		{
-			phase: 'before',
+			// The sky stays at dawn all morning, though the schedule is already tonight's.
+			phase: now.getHours() < 12 ? 'dawn' : 'before',
 			end: times.maghribTime,
 			eyebrow: 'Maghrib in'
 		}
@@ -62,14 +63,8 @@ export function getNight(times: PrayerTimes, now: Date) {
 			eyebrow: 'Fajr in'
 		}
 	);
-	const step = steps.find((s) => now < s.end);
-	const phase: Phase = step ? step.phase : 'after';
-	// After Fajr, count down to tomorrow's Maghrib (assumed close to today's).
-	const nextMaghrib = new Date(start + 24 * 60 * 60 * 1000);
-	const target = step ? step.end : nextMaghrib;
-	const eyebrow = step ? step.eyebrow : 'Maghrib in';
-
-	const caption = step ? `at ${formatTime(target)}` : `around ${formatTime(target)}`;
+	const { phase, end: target, eyebrow } = steps.find((s) => now < s.end)!;
+	const caption = `at ${formatTime(target)}`;
 
 	const base: Mark[] = [{ key: 'maghrib', label: 'Maghrib', time: times.maghribTime, pos: 0 }];
 	if (times.ishaTime) {
@@ -104,14 +99,14 @@ export function getNight(times: PrayerTimes, now: Date) {
 	return {
 		phase,
 		f,
-		/** The day this night is named for: its Maghrib's, until Fajr ends it. */
-		date: now < times.fajrTime ? times.maghribTime : now,
+		/** The day this night is named for: its Maghrib's. */
+		date: times.maghribTime,
 		eyebrow,
 		target,
 		caption,
 		marks,
 		windows,
-		inNight: phase !== 'before' && phase !== 'after'
+		inNight: phase !== 'before' && phase !== 'dawn'
 	};
 }
 
