@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { fetchLondonTimes, getCachedLondonTimes } from '@/lib/api';
+import { fetchLondonTimes } from '@/lib/api';
 
 const MAX_AGE_DAYS = 30;
 
@@ -61,18 +61,12 @@ export const usePrayerStore = create<PrayerState>()(
 			fetchLondon: async () => {
 				const { fetchState, london } = get();
 				if (fetchState === 'loading') return;
-				// A retry mustn't flash the cached times a failure left behind.
-				const previous = fetchState === 'error' ? null : london;
-				set({ fetchState: 'loading', london: previous });
+				set({ fetchState: 'loading' });
 				try {
 					set({ london: await fetchLondonTimes(), fetchState: 'ok' });
 				} catch {
 					// A failed refresh keeps what's already on screen.
-					set(
-						previous
-							? { fetchState: 'ok' }
-							: { london: getCachedLondonTimes(), fetchState: 'error' }
-					);
+					set({ fetchState: london ? 'ok' : 'error' });
 				}
 			}
 		}),
