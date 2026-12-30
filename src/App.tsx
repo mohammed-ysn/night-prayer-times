@@ -21,7 +21,12 @@ export function App() {
 	const activeTimes = useActiveTimes();
 
 	useEffect(() => {
-		void usePrayerStore.getState().fetchLondon();
+		const fetchLondon = () => void usePrayerStore.getState().fetchLondon();
+		// An installed app can stay open for days, so check again each time it's brought back.
+		const refresh = () => document.hidden || fetchLondon();
+		fetchLondon();
+		document.addEventListener('visibilitychange', refresh);
+		return () => document.removeEventListener('visibilitychange', refresh);
 	}, []);
 
 	const times = activeTimes
@@ -38,13 +43,17 @@ export function App() {
 
 	return (
 		<main>
+			<h1 className="sr-only">Night Prayer Times</h1>
 			<Skyline
 				night={night}
 				now={now}
 				status={status}
 				header={
 					<header className="relative z-4 flex items-center justify-between pt-[calc(env(safe-area-inset-top)+20px)] pr-5 pl-6 text-[11px] font-medium tracking-[0.1em] text-white/60 uppercase">
-						<span>Tonight · {dateFormat.format(now)}</span>
+						<span>
+							<span className="max-[359px]:hidden">Tonight · </span>
+							{dateFormat.format(night?.date ?? now)}
+						</span>
 						<SourceToggle />
 					</header>
 				}
@@ -54,8 +63,13 @@ export function App() {
 				<div className="mx-auto flex max-w-120 flex-col gap-7 px-6 pt-7 pb-[calc(env(safe-area-inset-bottom)+40px)] text-sm leading-normal">
 					{source === 'manual' && <ManualForm />}
 
-					<footer className="flex gap-1 text-muted-foreground">
-						<Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" asChild>
+					<footer className="-my-2.5 flex items-center gap-1 text-muted-foreground">
+						<Button
+							variant="link"
+							size="sm"
+							className="h-auto px-0 py-2.5 text-muted-foreground"
+							asChild
+						>
 							<a
 								href="https://github.com/mohammed-ysn/night-prayer-times/issues"
 								target="_blank"
@@ -65,7 +79,12 @@ export function App() {
 							</a>
 						</Button>
 						<span aria-hidden="true">·</span>
-						<Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" asChild>
+						<Button
+							variant="link"
+							size="sm"
+							className="h-auto px-0 py-2.5 text-muted-foreground"
+							asChild
+						>
 							<a href="mailto:mohammedysn15@gmail.com">Email</a>
 						</Button>
 					</footer>

@@ -52,6 +52,11 @@
 	outline: none;
 	-webkit-tap-highlight-color: transparent;
 }
+@media (hover: hover) {
+	.sk-hit:hover {
+		background: rgba(255, 255, 255, 0.07);
+	}
+}
 .sk-hit:focus-visible {
 	box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4);
 }
@@ -62,6 +67,11 @@
 }
 .sk-lamps li[data-flip] .sk-hit {
 	gap: 3px;
+	/* Only what's drawn is tappable: the empty box would cover the neighbouring lamp. */
+	pointer-events: none;
+}
+.sk-lamps li[data-flip] .sk-hit > * {
+	pointer-events: auto;
 }
 .sk-lamps li[data-flip] .sk-name {
 	order: 1;
@@ -139,6 +149,10 @@
 	height: 5px;
 	margin: 2px 0 4px;
 	opacity: 0.7;
+}
+.sk-lamps li[data-secondary] .sk-hit {
+	padding: 12px;
+	margin: -12px;
 }
 .sk-lamps li[data-secondary] .sk-lamp::before {
 	inset: -8px;

@@ -73,7 +73,12 @@ export function getNight(times: PrayerTimes, now: Date) {
 
 	const base: Mark[] = [{ key: 'maghrib', label: 'Maghrib', time: times.maghribTime, pos: 0 }];
 	if (times.ishaTime) {
-		base.push({ key: 'isha', label: 'Isha starts', time: times.ishaTime, pos: at(times.ishaTime) });
+		base.push({
+			key: 'isha',
+			label: 'ʿIshāʾ starts',
+			time: times.ishaTime,
+			pos: at(times.ishaTime)
+		});
 	}
 	base.push(
 		{
@@ -83,7 +88,7 @@ export function getNight(times: PrayerTimes, now: Date) {
 			pos: at(times.endOfIshaThird),
 			secondary: true
 		},
-		{ key: 'half', label: 'Isha ends', time: times.endOfIsha, pos: at(times.endOfIsha) },
+		{ key: 'half', label: 'ʿIshāʾ ends', time: times.endOfIsha, pos: at(times.endOfIsha) },
 		{ key: 'last', label: 'Last third', time: times.lastThird, pos: at(times.lastThird) },
 		{ key: 'fajr', label: 'Fajr', time: times.fajrTime, pos: 1 }
 	);
@@ -99,6 +104,8 @@ export function getNight(times: PrayerTimes, now: Date) {
 	return {
 		phase,
 		f,
+		/** The day this night is named for: its Maghrib's, until Fajr ends it. */
+		date: now < times.fajrTime ? times.maghribTime : now,
 		eyebrow,
 		target,
 		caption,

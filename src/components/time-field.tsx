@@ -120,7 +120,9 @@ function Wheel({
 
 /**
  * Time picker built from three scroll-snap wheels in a popover. Stores `HH:MM` (24h), like a
- * native time input, and only commits once the person actually moves a wheel.
+ * native time input. It commits when the popover closes, and only if a wheel moved or Done was
+ * pressed on an empty field: committing while open can grow the sky above the form and push the
+ * popover off screen.
  */
 export function TimeField({
 	id,
@@ -139,30 +141,62 @@ export function TimeField({
 	placeholder?: string;
 }) {
 	const [open, setOpen] = useState(false);
-	const parts = parse(value, defaultValue);
+	const [draft, setDraft] = useState<Parts | null>(null);
+	/** Mirrors `draft`, so a wheel settling late never builds on a stale render. */
+	const latest = useRef<Parts | null>(null);
+	const trigger = useRef<HTMLButtonElement>(null);
+	const interactedOutside = useRef(false);
+	const parts = draft ?? parse(value, defaultValue);
+	const shown = draft ? format(draft) : value;
 
-	const update = (patch: Partial<Parts>) => onChange(format({ ...parts, ...patch }));
+	const update = (patch: Partial<Parts>) => {
+		latest.current = { ...(latest.current ?? parts), ...patch };
+		setDraft(latest.current);
+	};
+
+	const commit = () => {
+		if (!latest.current) return;
+		onChange(format(latest.current));
+		latest.current = null;
+		setDraft(null);
+	};
 
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				// Reopened before the last close finished.
+				if (next) commit();
+				setOpen(next);
+			}}
+		>
 			<PopoverTrigger asChild>
 				<Button
+					ref={trigger}
 					id={id}
 					type="button"
 					variant="outline"
 					aria-invalid={invalid || undefined}
 					className={cn(
 						'h-10 w-full justify-between bg-white/5 px-3 font-normal tabular-nums hover:bg-white/8 hover:text-foreground',
-						!value && 'text-muted-foreground'
+						!shown && 'text-muted-foreground'
 					)}
 				>
-					{value ? label(value) : placeholder}
+					{shown ? label(shown) : placeholder}
 					<Clock className="size-4 text-muted-foreground" />
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent
 				align="start"
 				className="w-(--radix-popover-trigger-width) min-w-52 border-white/10 bg-popover/85 p-2 backdrop-blur-xl"
+				onInteractOutside={() => (interactedOutside.current = true)}
+				onCloseAutoFocus={(e) => {
+					// Refocus without scrolling, so the countdown that just appeared stays in view.
+					e.preventDefault();
+					commit();
+					if (!interactedOutside.current) trigger.current?.focus({ preventScroll: true });
+					interactedOutside.current = false;
+				}}
 			>
 				<div className="relative">
 					<div
@@ -200,7 +234,7 @@ export function TimeField({
 					variant="secondary"
 					className="mt-2 w-full"
 					onClick={() => {
-						if (!value) onChange(format(parts));
+						if (!value) update({});
 						setOpen(false);
 					}}
 				>

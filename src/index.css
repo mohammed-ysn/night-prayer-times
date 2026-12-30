@@ -62,6 +62,8 @@
 	}
 	html {
 		background: #03040c;
+		/* The sky grows once both manual times are set; don't scroll past the countdown to follow. */
+		overflow-anchor: none;
 	}
 	body {
 		@apply text-foreground antialiased;

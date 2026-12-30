@@ -50,7 +50,10 @@ vec3 starField(vec2 q, float k){
   vec2 c = q - vec2(.55*A,.62);
   float band = dot(c, normalize(vec2(1.,-.55)));
   float mw = exp(-band*band*22.) * smoothstep(.35,.8,fbm(q*vec2(4.,4.)+3.));
-  vec2 dg = q*240.; vec2 did = floor(dg); vec2 df = fract(dg)-.5;
+  vec2 dg = q*240.; vec2 did = floor(dg);
+  // jitter each grain inside its cell, or they read as a square grid
+  vec2 jit = vec2(h21(did+5.3), h21(did+11.9))-.5;
+  vec2 df = fract(dg)-.5-jit*.6;
   float dust = step(.80, h21(did+41.)) * exp(-dot(df,df)*55.);
   acc += vec3(.30,.36,.70)*mw*.13 + vec3(.9,.85,1.)*mw*dust*.55;
   return acc * smoothstep(hy+.03, hy+.4, q.y) * uStars;
@@ -164,7 +167,8 @@ void main(){
     float wd = .010+d*.20;
     float path = exp(-dx*dx/(wd*wd)) * exp(-d*4.2);
     float glit = smoothstep(.40,.85,n1*.6+n2*.6) ;
-    c += MOONC*path*(.12+.9*glit)*.62*uMoon;
+    // no path until the moon itself has cleared the water
+    c += MOONC*path*(.12+.9*glit)*.62*uMoon*smoothstep(0.,2.*moonR,moon.y-hy);
     // sparkle glints
     vec2 gg = vec2(p.x*A*70., persp*10.); vec2 gid = floor(gg), gf = fract(gg);
     float sp = step(.93, h21(gid+7.)) * smoothstep(0.,.25,gf.x)*smoothstep(1.,.75,gf.x) * smoothstep(.40,.5,gf.y)*smoothstep(.6,.5,gf.y) * exp(-d*2.4);

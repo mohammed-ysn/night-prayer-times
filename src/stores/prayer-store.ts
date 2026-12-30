@@ -44,7 +44,10 @@ export const usePrayerStore = create<PrayerState>()(
 			london: null,
 			fetchState: 'idle',
 
-			chooseSource: (source) => set({ source }),
+			chooseSource: (source) => {
+				set({ source });
+				if (source === 'london' && get().fetchState === 'error') void get().fetchLondon();
+			},
 
 			markHelpSeen: () => set({ helpSeen: true }),
 
@@ -55,12 +58,20 @@ export const usePrayerStore = create<PrayerState>()(
 				})),
 
 			fetchLondon: async () => {
-				if (get().fetchState === 'loading') return;
-				set({ fetchState: 'loading' });
+				const { fetchState, london } = get();
+				if (fetchState === 'loading') return;
+				// A retry mustn't flash the cached times a failure left behind.
+				const previous = fetchState === 'error' ? null : london;
+				set({ fetchState: 'loading', london: previous });
 				try {
 					set({ london: await fetchLondonTimes(), fetchState: 'ok' });
 				} catch {
-					set({ london: getCachedLondonTimes(), fetchState: 'error' });
+					// A failed refresh keeps what's already on screen.
+					set(
+						previous
+							? { fetchState: 'ok' }
+							: { london: getCachedLondonTimes(), fetchState: 'error' }
+					);
 				}
 			}
 		}),

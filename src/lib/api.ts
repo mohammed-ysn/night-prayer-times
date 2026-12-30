@@ -3,9 +3,9 @@ const BASE = 'https://www.londonprayertimes.com/api/times/';
 
 const LONDON_TZ = 'Europe/London';
 
-/** YYYY-MM-DD for a given instant in London (en-CA formats as ISO). */
-function londonDate(offsetDays = 0): string {
-	const d = new Date(Date.now() + offsetDays * 86400000);
+/** YYYY-MM-DD in London, some hours from now (en-CA formats as ISO). */
+function londonDate(offsetHours = 0): string {
+	const d = new Date(Date.now() + offsetHours * 3_600_000);
 	return new Intl.DateTimeFormat('en-CA', { timeZone: LONDON_TZ }).format(d);
 }
 
@@ -16,23 +16,23 @@ export interface LondonTimes {
 }
 
 export async function fetchLondonTimes(): Promise<LondonTimes> {
-	const today = londonDate();
+	// A night belongs to the day it began until noon the next, matching calculateTimes.
+	const tonight = londonDate(-12);
 
-	// Return cached values if already fetched today
-	if (localStorage.getItem('apiDate') === today) {
+	// Return cached values if already fetched for this night
+	if (localStorage.getItem('apiDate') === tonight) {
 		const m = localStorage.getItem('apiMaghrib');
 		const f = localStorage.getItem('apiFajr');
 		const i = localStorage.getItem('apiIsha');
 		if (m && f && i) return { maghrib: m, fajr: f, isha: i };
 	}
 
-	const tomorrow = londonDate(1);
 	const params = `format=json&key=${KEY}&24hours=true`;
 
-	const [todayRes, tomorrowRes] = await Promise.all([
-		fetch(`${BASE}?${params}&date=${today}`),
-		fetch(`${BASE}?${params}&date=${tomorrow}`)
-	]);
+	const get = (date: string) => fetch(`${BASE}?${params}&date=${date}`);
+	const [eveningRes, tomorrowRes] = await Promise.all([get(tonight), get(londonDate(12))]);
+	// The API drops past years, so on the morning of 1 January use that day's Maghrib instead.
+	const todayRes = eveningRes.status === 404 ? await get(londonDate()) : eveningRes;
 
 	if (!todayRes.ok || !tomorrowRes.ok) throw new Error('API error');
 
@@ -45,7 +45,7 @@ export async function fetchLondonTimes(): Promise<LondonTimes> {
 
 	if (!m || !f) throw new Error('Unexpected response format');
 
-	localStorage.setItem('apiDate', today);
+	localStorage.setItem('apiDate', tonight);
 	localStorage.setItem('apiMaghrib', m);
 	localStorage.setItem('apiFajr', f);
 	if (i) localStorage.setItem('apiIsha', i);

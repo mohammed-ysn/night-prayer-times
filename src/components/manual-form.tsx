@@ -31,7 +31,7 @@ export function ManualForm() {
 					<AlertDescription>{error}</AlertDescription>
 				</Alert>
 			)}
-			<p className="text-muted-foreground">Enter Maghrib and the following morning's Fajr.</p>
+
 			<div className="grid grid-cols-2 gap-3">
 				<div className="flex flex-col gap-2">
 					<Label htmlFor="maghrib">Maghrib</Label>

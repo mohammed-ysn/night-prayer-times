@@ -43,10 +43,10 @@ export const WINDOWS_HELP = {
 	title: "ʿIshāʾ's two times",
 	choice: {
 		name: 'Time of choice (ikhtiyār)',
-		body: "From ʿIshāʾ's start until the middle of the night. Another opinion ends it at ⅓, shown as a small tick. Better and more rewarding to pray within it."
+		body: "From ʿIshāʾ's start until the middle of the night: the gold line. Another opinion ends it at ⅓, the small dot. Better and more rewarding to pray within it."
 	},
 	permissible: {
 		name: 'Time of permissibility (jawāz)',
-		body: "From ʿIshāʾ's start until Fajr. ʿIshāʾ prayed any time in it is valid."
+		body: "From ʿIshāʾ's start until Fajr: the whole line. ʿIshāʾ prayed any time in it is valid."
 	}
 };
