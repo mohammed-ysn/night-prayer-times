@@ -23,9 +23,18 @@
 	inset: 0;
 }
 /* A line behind the lamps from Isha's start to Fajr; gold marks Isha's time of choice. */
+.sk-band {
+	/* Taller than the line, so the fade's mask doesn't clip the gold glow. */
+	position: absolute;
+	inset: -12px 0;
+}
+/* Start unknown: fade in from Maghrib rather than claim Isha begins there. */
+.sk-band[data-open-start] {
+	mask-image: linear-gradient(to right, transparent, #000 25%);
+}
 .sk-band span {
 	position: absolute;
-	top: 3px;
+	top: 15px;
 	height: 3px;
 	border-radius: 2px;
 }

@@ -32,6 +32,8 @@ export function Skyline({ night, now, status, header }: SkylineProps) {
 	const split = countdown ? countdown.lastIndexOf(':') : 0;
 	const flipped = new Set<string>();
 	const [hm, ss] = countdown ? [countdown.slice(0, split), countdown.slice(split)] : ['', ''];
+	const ishaStart = night?.windows.start;
+	const lineStart = ishaStart ?? 0;
 
 	return (
 		<div className="sky sk" data-phase={phase} data-idle={night ? undefined : ''}>
@@ -66,16 +68,17 @@ export function Skyline({ night, now, status, header }: SkylineProps) {
 
 				{night && (
 					<div className="sk-track">
-						<div className="sk-band" aria-hidden="true">
-							<span
-								className="sk-permissible"
-								style={{ left: `${night.windows.start * 100}%`, right: 0 }}
-							/>
+						<div
+							className="sk-band"
+							data-open-start={ishaStart === undefined ? '' : undefined}
+							aria-hidden="true"
+						>
+							<span className="sk-permissible" style={{ left: `${lineStart * 100}%`, right: 0 }} />
 							<span
 								className="sk-choice"
 								style={{
-									left: `${night.windows.start * 100}%`,
-									width: `${(night.windows.half - night.windows.start) * 100}%`
+									left: `${lineStart * 100}%`,
+									width: `${(night.windows.half - lineStart) * 100}%`
 								}}
 							/>
 						</div>

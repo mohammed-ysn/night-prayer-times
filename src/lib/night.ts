@@ -92,7 +92,8 @@ export function getNight(times: PrayerTimes, now: Date) {
 
 	// Where Isha's two windows sit along the night. Choice: start to ½. Permissible: to Fajr.
 	const windows = {
-		start: times.ishaTime ? at(times.ishaTime) : 0,
+		/** Undefined when Isha's start isn't known, as with manual times. */
+		start: times.ishaTime ? at(times.ishaTime) : undefined,
 		half: at(times.endOfIsha)
 	};
 
