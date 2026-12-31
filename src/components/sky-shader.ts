@@ -37,12 +37,12 @@ vec3 starField(vec2 q, float k){
     float sc = i==0 ? 55. : 120.;
     vec2 g = q*sc, id=floor(g), f=fract(g)-.5;
     float h = h21(id + float(i)*17.);
-    float on = step(i==0 ? .90 : .945, h);
+    if(h < (i==0 ? .90 : .945)) continue;   // most cells hold no star: skip the work
     vec2 off = (vec2(h21(id+3.1),h21(id+7.7))-.5)*.6;
     float d = length(f-off);
     float mag = h21(id+9.3);
     float tw = .78+.22*sin(t*(1.2+mag*3.)+h*40.);
-    float s = on*exp(-d*d*(i==0?420.:260.))*(.35+mag*.9)*tw;
+    float s = exp(-d*d*(i==0?420.:260.))*(.35+mag*.9)*tw;
     vec3 tint = mix(vec3(.75,.85,1.), vec3(1.,.9,.75), h21(id+1.7));
     acc += s*tint*(i==0?1.:.7);
   }
@@ -133,13 +133,15 @@ vec3 sceneCol(vec2 p){
   c += MOONC*(rim*.20 + rim2*.10*(1.-m.b))*smoothstep(0.,.5,1.-md*.9)*uMoon;
   // low mist at the base of the skyline
   c += vec3(.20,.22,.45)*exp(-(p.y-hy)*34.)*.22;
-  // lit windows
-  for(int i=0;i<13;i++){
-    vec2 wq = vec2(win[i].x*A, win[i].y);
-    float d = length(q-wq);
-    float core = exp(-d*d/(winR*winR)*1.6);
-    float glow = exp(-d*d/(winR*winR*40.));
-    c += vec3(1.,.80,.50)*(core*1.1 + glow*.12)*uLights;
+  // lit windows. Their glow dies out just above the roofs, so the rest of the sky skips them.
+  if(q.y < hy + 32.*winR){
+    for(int i=0;i<13;i++){
+      vec2 wq = vec2(win[i].x*A, win[i].y);
+      float d = length(q-wq);
+      float core = exp(-d*d/(winR*winR)*1.6);
+      float glow = exp(-d*d/(winR*winR*40.));
+      c += vec3(1.,.80,.50)*(core*1.1 + glow*.12)*uLights;
+    }
   }
   return c;
 }
