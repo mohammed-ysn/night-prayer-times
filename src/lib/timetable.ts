@@ -1,4 +1,5 @@
 import type { NightTimes, Timetable } from '@/lib/night';
+import { readClock } from '@/lib/time';
 
 /** Times of day as HH:MM. Fajr is the morning after Maghrib. */
 export interface ClockTimes {
@@ -13,13 +14,32 @@ export function addDays(date: string, days: number): string {
 	return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** The real moments of the night starting on `date`, reading the times off the device's clock. */
-export function clockNight(date: string, { maghrib, fajr, isha }: ClockTimes): NightTimes {
-	const [year, month, day] = date.split('-').map(Number);
-	const on = (dayOfMonth: number, time: string) => {
-		const [hours, minutes] = time.split(':').map(Number);
-		return new Date(year, month - 1, dayOfMonth, hours, minutes);
+/**
+ * The moment a clock in `timeZone` (the device's, if omitted) reads the given time. A day past the
+ * end of the month rolls over into the next.
+ */
+function momentAt(year: number, month: number, day: number, time: string, timeZone?: string): Date {
+	const [hours, minutes] = time.split(':').map(Number);
+	if (!timeZone) return new Date(year, month - 1, day, hours, minutes);
+
+	const wanted = Date.UTC(year, month - 1, day, hours, minutes);
+	const offsetAt = (instant: number) => {
+		const c = readClock(new Date(instant), timeZone);
+		return Date.UTC(c.year, c.month - 1, c.day, c.hours, c.minutes) - instant;
 	};
+	// The offset at the first guess is right unless the clocks changed in between, so ask twice.
+	return new Date(wanted - offsetAt(wanted - offsetAt(wanted)));
+}
+
+/** The real moments of the night starting on `date`, going by the clock in `timeZone`. */
+export function clockNight(
+	date: string,
+	{ maghrib, fajr, isha }: ClockTimes,
+	timeZone?: string
+): NightTimes {
+	const [year, month, day] = date.split('-').map(Number);
+	const on = (dayOfMonth: number, time: string) =>
+		momentAt(year, month, dayOfMonth, time, timeZone);
 
 	// The night ends at Fajr the next morning, and began at the Maghrib before that.
 	const fajrAt = on(day + 1, fajr);

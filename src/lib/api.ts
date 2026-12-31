@@ -83,12 +83,14 @@ function download(): Promise<Saved> {
 
 function londonTimetable({ days }: Saved): Timetable {
 	return {
+		timeZone: LONDON_TZ,
 		nightOf(date) {
 			const morning = days[addDays(date, 1)];
 			if (!morning) return null;
 			// If an evening was never saved, the next day's Maghrib stands in.
 			const [maghrib, isha] = days[date] ?? morning;
-			return clockNight(date, { maghrib, isha: isha || undefined, fajr: morning[2] });
+			const times = { maghrib, isha: isha || undefined, fajr: morning[2] };
+			return clockNight(date, times, LONDON_TZ);
 		}
 	};
 }

@@ -1,4 +1,4 @@
-import { formatDate, formatTime } from '@/lib/time';
+import { formatDate, formatTime, readClock } from '@/lib/time';
 import { addDays } from '@/lib/timetable';
 
 /** The real moments that fix one night. */
@@ -11,6 +11,8 @@ export interface NightTimes {
 
 /** Where a night's times come from. */
 export interface Timetable {
+	/** The zone whose clock labels, dates and noon go by. Omitted: the device's. */
+	timeZone?: string;
 	/** The night starting on `date` (YYYY-MM-DD), or null if it isn't known. */
 	nightOf(date: string): NightTimes | null;
 }
@@ -57,6 +59,7 @@ export function getNight(timetable: Timetable, now: Date) {
 	const tonight = findTonight(timetable, now);
 	if (!tonight) return null;
 
+	const { timeZone } = timetable;
 	const { maghrib, fajr } = tonight;
 	const start = maghrib.getTime();
 	const span = fajr.getTime() - start;
@@ -74,7 +77,7 @@ export function getNight(timetable: Timetable, now: Date) {
 	const steps: Step[] = [
 		{
 			// The sky stays at dawn all morning, though the schedule is already tonight's.
-			phase: now.getHours() < 12 ? 'dawn' : 'before',
+			phase: readClock(now, timeZone).hours < 12 ? 'dawn' : 'before',
 			end: maghrib,
 			eyebrow: 'Maghrib in'
 		}
@@ -104,7 +107,7 @@ export function getNight(timetable: Timetable, now: Date) {
 		}
 	);
 	const { phase, end: target, eyebrow } = steps.find((s) => now < s.end)!;
-	const caption = `at ${formatTime(target)}`;
+	const caption = `at ${formatTime(target, timeZone)}`;
 
 	const base: Pick<Mark, 'key' | 'label' | 'time' | 'pos' | 'secondary'>[] = [
 		{ key: 'maghrib', label: 'Maghrib', time: maghrib, pos: 0 }
@@ -127,7 +130,7 @@ export function getNight(timetable: Timetable, now: Date) {
 	const nextKey = base.find((m) => !m.secondary && now < m.time)?.key;
 	const marks: Mark[] = base.map((m) => ({
 		...m,
-		clock: formatTime(m.time),
+		clock: formatTime(m.time, timeZone),
 		passed: now >= m.time,
 		next: m.key === nextKey
 	}));
@@ -143,7 +146,7 @@ export function getNight(timetable: Timetable, now: Date) {
 		phase,
 		f,
 		/** The day this night is named for: its Maghrib's. */
-		date: formatDate(maghrib),
+		date: formatDate(maghrib, timeZone),
 		eyebrow,
 		target,
 		caption,

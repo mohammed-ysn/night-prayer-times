@@ -3,7 +3,7 @@ import { fetchLondonTimetable } from '@/lib/api';
 import { getNight, type Timetable } from '@/lib/night';
 import { dailyTimetable, type ClockTimes } from '@/lib/timetable';
 
-/** Local wall-clock times. Tests run on London's clock (see vite.config.ts). */
+/** A moment: local to the device (London's zone unless stubbed), or UTC if it ends in Z. */
 const at = (local: string) => new Date(local);
 
 /** What the screen shows of a night. */
@@ -11,7 +11,7 @@ function shown(timetable: Timetable, local: string) {
 	const night = getNight(timetable, at(local));
 	if (!night) throw new Error('No night');
 	return {
-		date: night.marks[0].time.toLocaleDateString('en-CA'),
+		date: night.marks[0].time.toLocaleDateString('en-CA', { timeZone: timetable.timeZone }),
 		phase: night.phase,
 		inNight: night.inNight,
 		eyebrow: night.eyebrow,
@@ -136,81 +136,110 @@ describe('Isha start', () => {
 	});
 });
 
-describe('London timetable', () => {
-	const days: Days = {
-		'2026-12-30': ['16:00', '17:50', '06:20'],
-		'2026-12-31': ['16:04', '17:54', '06:25'],
-		'2027-01-01': ['16:05', '17:55', '06:26'],
-		'2027-01-02': ['16:06', '17:56', '06:27']
-	};
+// A device abroad must show the same night as one in London.
+describe.each(['Europe/London', 'Asia/Dubai', 'Pacific/Auckland', 'America/Los_Angeles'])(
+	'London timetable on a device in %s',
+	(deviceZone) => {
+		const days: Days = {
+			'2026-12-30': ['16:00', '17:50', '06:20'],
+			'2026-12-31': ['16:04', '17:54', '06:25'],
+			'2027-01-01': ['16:05', '17:55', '06:26'],
+			'2027-01-02': ['16:06', '17:56', '06:27']
+		};
 
-	beforeEach(() => {
-		vi.useFakeTimers();
-		const saved = new Map<string, string>();
-		vi.stubGlobal('localStorage', {
-			getItem: (key: string) => saved.get(key) ?? null,
-			setItem: (key: string, value: string) => saved.set(key, value),
-			removeItem: (key: string) => saved.delete(key)
+		beforeEach(() => {
+			vi.stubEnv('TZ', deviceZone);
+			vi.useFakeTimers();
+			const saved = new Map<string, string>();
+			vi.stubGlobal('localStorage', {
+				getItem: (key: string) => saved.get(key) ?? null,
+				setItem: (key: string, value: string) => saved.set(key, value),
+				removeItem: (key: string) => saved.delete(key)
+			});
+			vi.stubGlobal('fetch', () => Promise.reject(new Error('Unexpected fetch')));
 		});
-		vi.stubGlobal('fetch', () => Promise.reject(new Error('Unexpected fetch')));
-	});
 
-	afterEach(() => {
-		vi.useRealTimers();
-		vi.unstubAllGlobals();
-	});
-
-	test('takes Maghrib from the evening and Fajr from the morning after', async () => {
-		expect(await londonNight(days, '2026-12-31T20:00:00')).toMatchObject({
-			date: '2026-12-31',
-			marks: { maghrib: '4:04 PM', isha: '5:54 PM', fajr: '6:26 AM' }
+		afterEach(() => {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+			vi.unstubAllEnvs();
 		});
-	});
 
-	test('stays on the night in progress until its Fajr', async () => {
-		expect(await londonNight(days, '2027-01-01T06:25:59')).toMatchObject({
-			date: '2026-12-31',
-			marks: { maghrib: '4:04 PM', fajr: '6:26 AM' }
+		test('takes Maghrib from the evening and Fajr from the morning after', async () => {
+			expect(await londonNight(days, '2026-12-31T20:00:00Z')).toMatchObject({
+				date: '2026-12-31',
+				marks: { maghrib: '4:04 PM', isha: '5:54 PM', fajr: '6:26 AM' }
+			});
 		});
-	});
 
-	// The next Fajr is a minute later here, which once put the new times back on the old night.
-	test('moves to the coming night at Fajr', async () => {
-		expect(await londonNight(days, '2027-01-01T06:26:00')).toMatchObject({
-			date: '2027-01-01',
-			marks: { maghrib: '4:05 PM', fajr: '6:27 AM' }
+		test('stays on the night in progress until its Fajr', async () => {
+			expect(await londonNight(days, '2027-01-01T06:25:59Z')).toMatchObject({
+				date: '2026-12-31',
+				marks: { maghrib: '4:04 PM', fajr: '6:26 AM' }
+			});
 		});
-	});
 
-	test('carries on to later nights without fetching again', async () => {
-		await londonNight(days, '2026-12-31T20:00:00');
-		const timetable = await fetchLondonTimetable();
-		expect(shown(timetable, '2027-01-01T20:00:00').date).toBe('2027-01-01');
-		// The last Fajr it knows of.
-		expect(getNight(timetable, at('2027-01-02T06:27:00'))).toBeNull();
-	});
-
-	test("uses the morning's Maghrib if the evening's was never saved", async () => {
-		const { '2027-01-01': first, '2027-01-02': second } = days;
-		const night = await londonNight(
-			{ '2027-01-01': first, '2027-01-02': second },
-			'2027-01-01T03:00:00'
-		);
-		expect(night).toMatchObject({
-			date: '2026-12-31',
-			marks: { maghrib: '4:05 PM', fajr: '6:26 AM' }
+		// The next Fajr is a minute later here, which once put the new times back on the old night.
+		test('moves to the coming night at Fajr', async () => {
+			expect(await londonNight(days, '2027-01-01T06:26:00Z')).toMatchObject({
+				date: '2027-01-01',
+				marks: { maghrib: '4:05 PM', fajr: '6:27 AM' }
+			});
 		});
-	});
 
-	test('fails when no timetable reaches the coming Fajr', async () => {
-		vi.stubGlobal('fetch', async () => ({
-			ok: true,
-			json: async () => ({
-				times: { '2027-01-02': { magrib: '16:06', isha: '17:56', fajr: '06:27' } }
-			})
-		}));
-		await expect(
-			londonNight({ '2027-01-02': days['2027-01-02'] }, '2027-01-02T20:00:00')
-		).rejects.toThrow('No times for tonight');
-	});
-});
+		test('carries on to later nights without fetching again', async () => {
+			await londonNight(days, '2026-12-31T20:00:00Z');
+			const timetable = await fetchLondonTimetable();
+			expect(shown(timetable, '2027-01-01T20:00:00Z').date).toBe('2027-01-01');
+			// The last Fajr it knows of.
+			expect(getNight(timetable, at('2027-01-02T06:27:00Z'))).toBeNull();
+		});
+
+		test("uses the morning's Maghrib if the evening's was never saved", async () => {
+			const { '2027-01-01': first, '2027-01-02': second } = days;
+			const night = await londonNight(
+				{ '2027-01-01': first, '2027-01-02': second },
+				'2027-01-01T03:00:00Z'
+			);
+			expect(night).toMatchObject({
+				date: '2026-12-31',
+				marks: { maghrib: '4:05 PM', fajr: '6:26 AM' }
+			});
+		});
+
+		test('fails when no timetable reaches the coming Fajr', async () => {
+			vi.stubGlobal('fetch', async () => ({
+				ok: true,
+				json: async () => ({
+					times: { '2027-01-02': { magrib: '16:06', isha: '17:56', fajr: '06:27' } }
+				})
+			}));
+			await expect(
+				londonNight({ '2027-01-02': days['2027-01-02'] }, '2027-01-02T20:00:00Z')
+			).rejects.toThrow('No times for tonight');
+		});
+
+		test('counts down to the moment it happens in London', async () => {
+			await londonNight(days, '2026-12-31T12:00:00Z');
+			const night = getNight(await fetchLondonTimetable(), at('2026-12-31T12:00:00Z'));
+			expect(night?.target.toISOString()).toBe('2026-12-31T16:04:00.000Z');
+			expect(night?.date).toBe('Thu 31 Dec');
+		});
+
+		test("keeps the sky at dawn until London's noon", async () => {
+			expect((await londonNight(days, '2026-12-31T11:59:59Z')).phase).toBe('dawn');
+			expect((await londonNight(days, '2026-12-31T12:00:00Z')).phase).toBe('before');
+		});
+
+		test('reads the timetable in British Summer Time', async () => {
+			const summer: Days = {
+				'2027-07-01': ['21:20', '23:10', '02:40'],
+				'2027-07-02': ['21:19', '23:09', '02:41']
+			};
+			await londonNight(summer, '2027-07-01T19:00:00Z');
+			const night = getNight(await fetchLondonTimetable(), at('2027-07-01T19:00:00Z'));
+			expect(night?.target.toISOString()).toBe('2027-07-01T20:20:00.000Z');
+			expect(night?.caption).toBe('at 9:20 PM');
+		});
+	}
+);

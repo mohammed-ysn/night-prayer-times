@@ -1,20 +1,41 @@
-const dateFormat = new Intl.DateTimeFormat('en-GB', {
-	weekday: 'short',
-	day: 'numeric',
-	month: 'short'
-});
-
-/** "Thu 31 Dec". */
-export function formatDate(date: Date): string {
-	return dateFormat.format(date);
+/** What a clock in `timeZone` (the device's, if omitted) reads at a moment. */
+export function readClock(moment: Date, timeZone?: string) {
+	const parts = new Intl.DateTimeFormat('en-US', {
+		timeZone,
+		year: 'numeric',
+		month: 'numeric',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: 'numeric',
+		hourCycle: 'h23'
+	}).formatToParts(moment);
+	const read = (type: Intl.DateTimeFormatPartTypes) =>
+		Number(parts.find((p) => p.type === type)?.value);
+	return {
+		year: read('year'),
+		month: read('month'),
+		day: read('day'),
+		hours: read('hour'),
+		minutes: read('minute')
+	};
 }
 
-export function formatTime(date: Date): string {
-	const hours = date.getHours();
-	const minutes = date.getMinutes().toString().padStart(2, '0');
+/** "Thu 31 Dec". */
+export function formatDate(date: Date, timeZone?: string): string {
+	return new Intl.DateTimeFormat('en-GB', {
+		timeZone,
+		weekday: 'short',
+		day: 'numeric',
+		month: 'short'
+	}).format(date);
+}
+
+/** "4:04 PM". */
+export function formatTime(date: Date, timeZone?: string): string {
+	const { hours, minutes } = readClock(date, timeZone);
 	const period = hours >= 12 ? 'PM' : 'AM';
 	const displayHour = hours % 12 || 12;
-	return `${displayHour}:${minutes} ${period}`;
+	return `${displayHour}:${minutes.toString().padStart(2, '0')} ${period}`;
 }
 
 export function getRelativeTime(target: Date, current: Date): string {
