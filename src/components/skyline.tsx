@@ -43,18 +43,23 @@ export function Skyline({ night, now, status, header }: SkylineProps) {
 				moonPhase={moonPhase(now)}
 				f={night ? night.f : 0.5}
 				moonOn={moonOn}
+				text={`${eyebrow}|${caption}|${countdown?.length}`}
 			/>
 
 			<div className="sk-col">
 				{header}
 
 				<section className="relative z-3 flex flex-col gap-2 px-6 pt-8.5" aria-label="Countdown">
-					<p className="flex items-center gap-2 text-[15px] font-medium tracking-[-0.005em] text-white/80">
+					<p
+						data-sky-clear
+						className="flex items-center gap-2 text-[15px] font-medium tracking-[-0.005em] text-white/80"
+					>
 						{eyebrow}
 						{night && <WindowsPopover />}
 					</p>
 					{night && (
 						<p
+							data-sky-clear
 							className="text-[clamp(54px,17vw,78px)] leading-[0.95] font-semibold tracking-[-0.045em] text-white tabular-nums [text-shadow:0_2px_30px_rgba(0,0,0,0.25)]"
 							role="timer"
 							aria-label={eyebrow}
@@ -63,7 +68,9 @@ export function Skyline({ night, now, status, header }: SkylineProps) {
 							<span className="opacity-40">{ss}</span>
 						</p>
 					)}
-					<p className="text-sm text-white/55 tabular-nums">{caption}</p>
+					<p data-sky-clear className="text-sm text-white/55 tabular-nums">
+						{caption}
+					</p>
 				</section>
 
 				{night && (

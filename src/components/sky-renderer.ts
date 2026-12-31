@@ -1,4 +1,5 @@
 import type { Phase } from '@/lib/night';
+import { BASE, VB_W, MOON_R, fitSky, moonAt, type Box, type SkyFit } from './sky-fit';
 import { FS, VS } from './sky-shader';
 
 type Vec3 = [number, number, number];
@@ -66,15 +67,8 @@ const PALETTES: Record<Phase, Palette> = {
 	}
 };
 
-// The skyline is drawn in a 400×360 box with the waterline at y=200, then baked once into a texture.
-const VB_W = 400;
-const VB_H = 360;
-const BASE = 200;
-// Drawn 1.5× wider than the column and cropped, so the mosque stays large on a phone.
-const SCENE = 1.5;
 // The land runs on far beyond the drawing so a wide window never sees an edge.
 const EXT = 2400;
-const COL_MAX = 480;
 const DPR_CAP = 2;
 const AMBIENT_FPS = 30;
 
@@ -96,8 +90,6 @@ const WINDOWS: [number, number][] = [
 
 interface Layout {
 	hy: number;
-	colW: number;
-	yHor: number;
 	winR: number;
 	wins: Float32Array;
 }
@@ -106,16 +98,13 @@ interface Layout {
  * Rasterises the silhouettes once into an RGB mask: R = far hills, G = mid hills, B = foreground.
  * The shader colours each layer, so the phase palette can change without redrawing anything.
  */
-function bakeSkyline(cssW: number, cssH: number, dpr: number) {
+function bakeSkyline(cssW: number, cssH: number, dpr: number, { scale, yHor }: SkyFit) {
 	const canvas = document.createElement('canvas');
 	canvas.width = Math.round(cssW * dpr);
 	canvas.height = Math.round(cssH * dpr);
 	const x = canvas.getContext('2d');
 	if (!x) return null;
 
-	const colW = Math.min(cssW, COL_MAX);
-	const scale = (colW * SCENE) / VB_W;
-	const yHor = cssH - VB_H * scale + BASE * scale;
 	const x0 = (cssW - VB_W * scale) / 2;
 
 	x.scale(canvas.width / cssW, canvas.height / cssH);
@@ -198,7 +187,7 @@ function bakeSkyline(cssW: number, cssH: number, dpr: number) {
 		wins[i * 3] = (x0 + wx * scale) / cssW;
 		wins[i * 3 + 1] = 1 - (yHor - BASE * scale + wy * scale) / cssH;
 	});
-	const layout: Layout = { hy: 1 - yHor / cssH, colW, yHor, winR: (1.15 * scale) / cssH, wins };
+	const layout: Layout = { hy: 1 - yHor / cssH, winR: (1.15 * scale) / cssH, wins };
 	return { canvas, layout };
 }
 
@@ -225,6 +214,7 @@ export function createSkyRenderer(canvas: HTMLCanvasElement, getTarget: () => Sk
 	let buffer: WebGLBuffer | null = null;
 	let uniforms: Record<string, WebGLUniformLocation | null> = {};
 	let layout: Layout | null = null;
+	let fit: SkyFit | null = null;
 	let cssW = 0;
 	let cssH = 0;
 	let raf = 0;
@@ -298,6 +288,30 @@ export function createSkyRenderer(canvas: HTMLCanvasElement, getTarget: () => Sk
 		return true;
 	}
 
+	/** The lines marked for the scene to stay clear of. */
+	function textBoxes(): Box[] {
+		const origin = canvas.getBoundingClientRect();
+		const range = document.createRange();
+		const marked = canvas.closest('.sky')?.querySelectorAll('[data-sky-clear]') ?? [];
+		return [...marked].flatMap((el) => {
+			range.selectNodeContents(el);
+			const { left, right, bottom, width } = range.getBoundingClientRect();
+			if (!width) return [];
+			return [
+				{ left: left - origin.left, right: right - origin.left, bottom: bottom - origin.top }
+			];
+		});
+	}
+
+	/** The text changed: redraw the skyline only if it now has to be a different size. */
+	function refit() {
+		if (!fit) return;
+		const next = fitSky(cssW, cssH, textBoxes());
+		if (next.scale !== fit.scale) resize();
+		else fit = next;
+		start();
+	}
+
 	function resize() {
 		if (!gl || !texture) return;
 		const rect = canvas.getBoundingClientRect();
@@ -308,7 +322,8 @@ export function createSkyRenderer(canvas: HTMLCanvasElement, getTarget: () => Sk
 		canvas.width = Math.round(cssW * dpr);
 		canvas.height = Math.round(cssH * dpr);
 		gl.viewport(0, 0, canvas.width, canvas.height);
-		const baked = bakeSkyline(cssW, cssH, dpr);
+		fit = fitSky(cssW, cssH, textBoxes());
+		const baked = bakeSkyline(cssW, cssH, dpr, fit);
 		if (!baked) return;
 		layout = baked.layout;
 		gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -356,11 +371,9 @@ export function createSkyRenderer(canvas: HTMLCanvasElement, getTarget: () => Sk
 	}
 
 	function draw(target: SkyTarget) {
-		if (!gl || !layout || !cssW) return;
-		const { colW, yHor, hy, winR, wins } = layout;
-		const lift = Math.sin(Math.PI * cur.f);
-		const mx = colW * 0.12 + colW * 0.76 * cur.f + (cssW - colW) / 2;
-		const my = yHor + 26 - (yHor + 26 - cssH * 0.33) * lift;
+		if (!gl || !layout || !fit || !cssW) return;
+		const { hy, winR, wins } = layout;
+		const { x: mx, y: my } = moonAt(cssW, fit, cur.f);
 		const winsLit = wins.slice();
 		for (let i = 0; i < WINDOWS.length; i++) winsLit[i * 3 + 2] = 1;
 
@@ -370,7 +383,7 @@ export function createSkyRenderer(canvas: HTMLCanvasElement, getTarget: () => Sk
 		gl.uniform1i(u.tex!, 0);
 		gl.uniform1f(u.hy!, hy);
 		gl.uniform2f(u.moon!, mx / cssW, 1 - my / cssH);
-		gl.uniform1f(u.moonR!, 34 / cssH);
+		gl.uniform1f(u.moonR!, MOON_R / cssH);
 		gl.uniform1f(u.phase!, target.moonPhase);
 		gl.uniform3fv(u['win[0]']!, winsLit);
 		gl.uniform1f(u.winR!, winR);
@@ -442,6 +455,7 @@ export function createSkyRenderer(canvas: HTMLCanvasElement, getTarget: () => Sk
 	return {
 		/** The target changed: wake the loop if it had gone idle. */
 		poke: start,
+		refit,
 		dispose() {
 			dead = true;
 			stop();
