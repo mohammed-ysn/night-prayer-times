@@ -11,7 +11,8 @@ import { useActiveSource, useActiveTimetable, usePrayerStore } from '@/stores/pr
 export function App() {
 	const now = useNow();
 	const source = useActiveSource();
-	const loading = usePrayerStore((s) => s.fetchState === 'loading');
+	// Idle counts: it's the moment before the first fetch starts.
+	const fetching = usePrayerStore((s) => s.fetchState === 'idle' || s.fetchState === 'loading');
 	const timetable = useActiveTimetable();
 
 	useEffect(() => {
@@ -25,12 +26,8 @@ export function App() {
 
 	const night = timetable ? getNight(timetable, now) : null;
 
-	const status =
-		source === 'london' && loading
-			? "Fetching today's times…"
-			: source === 'manual'
-				? 'Enter Maghrib and Fajr below'
-				: undefined;
+	const loading = source === 'london' && !night && fetching;
+	const status = source === 'manual' ? 'Enter Maghrib and Fajr below' : undefined;
 
 	return (
 		<main>
@@ -38,6 +35,7 @@ export function App() {
 			<Skyline
 				night={night}
 				now={now}
+				loading={loading}
 				status={status}
 				header={
 					<header className="relative z-4 flex items-center justify-between pt-[calc(env(safe-area-inset-top)+20px)] pr-5 pl-6 text-[11px] font-medium tracking-[0.1em] text-white/60 uppercase">

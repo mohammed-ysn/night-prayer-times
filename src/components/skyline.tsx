@@ -12,10 +12,43 @@ interface SkylineProps {
 	/** Tonight, or null while there are no times to show. */
 	night: Night | null;
 	now: Date;
+	/** London's times are on their way: show the shape of what's coming. */
+	loading?: boolean;
 	/** Shown in place of the countdown when there is no night yet. */
 	status?: string;
 	/** Rendered at the top of the sky (date, source switch). */
 	header?: ReactNode;
+}
+
+/** A placeholder for a line of text, keeping that line's height. */
+function Bone({ width }: { width: string }) {
+	return <span className="sk-bone" style={{ width }} />;
+}
+
+/** The timeline before its times are known. Isha's start is left out: it moves from night to night. */
+function TimelineSkeleton() {
+	return (
+		<div className="sk-track" aria-hidden="true">
+			<div className="sk-band">
+				<span className="sk-permissible" style={{ left: 0, right: 0 }} />
+			</div>
+			<ol className="sk-lamps sk-waiting">
+				{[0, 1 / 2, 2 / 3, 1].map((pos, i, all) => (
+					<li
+						key={pos}
+						data-edge={i === 0 ? 'start' : i === all.length - 1 ? 'end' : undefined}
+						style={{ left: `${pos * 100}%` }}
+					>
+						<span className="sk-hit">
+							<span className="sk-lamp" />
+							<Bone width="42px" />
+							<Bone width="34px" />
+						</span>
+					</li>
+				))}
+			</ol>
+		</div>
+	);
 }
 
 /**
@@ -23,7 +56,7 @@ interface SkylineProps {
  * crosses it as the night passes and sets behind the mosque, and each mark is a lamp that lights
  * once its time has passed.
  */
-export function Skyline({ night, now, status, header }: SkylineProps) {
+export function Skyline({ night, now, loading, status, header }: SkylineProps) {
 	const phase = night?.phase ?? 'between';
 	const moonOn = night?.inNight ?? false;
 	const eyebrow = night?.eyebrow ?? 'Tonight';
@@ -36,7 +69,7 @@ export function Skyline({ night, now, status, header }: SkylineProps) {
 	const lineStart = ishaStart ?? 0;
 
 	return (
-		<div className="sky sk" data-phase={phase} data-idle={night ? undefined : ''}>
+		<div className="sky sk" data-phase={phase} data-idle={night || loading ? undefined : ''}>
 			<div className="sky-bg" />
 			<SkyCanvas
 				phase={phase}
@@ -49,29 +82,42 @@ export function Skyline({ night, now, status, header }: SkylineProps) {
 			<div className="sk-col">
 				{header}
 
-				<section className="relative z-3 flex flex-col gap-2 px-6 pt-8.5" aria-label="Countdown">
+				<section
+					className="relative z-3 flex flex-col gap-2 px-6 pt-8.5"
+					aria-label="Countdown"
+					data-ready={night ? '' : undefined}
+				>
+					{loading && <span className="sr-only">Fetching today's times…</span>}
 					<p
 						data-sky-clear
 						className="flex items-center gap-2 text-[15px] font-medium tracking-[-0.005em] text-white/80"
 					>
-						{eyebrow}
+						{loading ? <Bone width="9.5rem" /> : eyebrow}
 						{night && <WindowsPopover />}
 					</p>
-					{night && (
+					{(night || loading) && (
 						<p
 							data-sky-clear
 							className="text-[clamp(54px,17vw,78px)] leading-[0.95] font-semibold tracking-[-0.045em] text-white tabular-nums [text-shadow:0_2px_30px_rgba(0,0,0,0.25)]"
-							role="timer"
-							aria-label={eyebrow}
+							role={night ? 'timer' : undefined}
+							aria-label={night ? eyebrow : undefined}
 						>
-							{hm}
-							<span className="opacity-40">{ss}</span>
+							{loading ? (
+								<Bone width="3.3em" />
+							) : (
+								<>
+									{hm}
+									<span className="opacity-40">{ss}</span>
+								</>
+							)}
 						</p>
 					)}
 					<p data-sky-clear className="text-sm text-white/55 tabular-nums">
-						{caption}
+						{loading ? <Bone width="5rem" /> : caption}
 					</p>
 				</section>
+
+				{loading && <TimelineSkeleton />}
 
 				{night && (
 					<div className="sk-track">
