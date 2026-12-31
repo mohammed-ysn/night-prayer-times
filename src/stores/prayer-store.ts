@@ -82,7 +82,9 @@ export const usePrayerStore = create<PrayerState>()(
 				const age = saved?.savedDate
 					? (Date.now() - new Date(saved.savedDate).getTime()) / 86_400_000
 					: 0;
-				return age > MAX_AGE_DAYS ? current : { ...current, ...saved };
+				const merged = { ...current, ...saved };
+				if (age <= MAX_AGE_DAYS) return merged;
+				return { ...merged, manual: current.manual, savedDate: null };
 			}
 		}
 	)
