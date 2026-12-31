@@ -129,8 +129,14 @@ describe('Isha start', () => {
 		});
 	});
 
-	test('is left out when it falls after the first third', () => {
+	test('is shown between the first third and halfway, with the marks still in order', () => {
 		const night = nightFrom({ ...times, isha: '23:00' }, '2027-01-10T19:00:00');
+		expect(Object.keys(night.marks)).toEqual(['maghrib', 'third', 'isha', 'half', 'last', 'fajr']);
+		expect(night.next).toBe('isha');
+	});
+
+	test('is left out when it falls after halfway', () => {
+		const night = nightFrom({ ...times, isha: '00:30' }, '2027-01-10T19:00:00');
 		expect(night.marks).not.toHaveProperty('isha');
 		expect(night.windows.start).toBeUndefined();
 	});

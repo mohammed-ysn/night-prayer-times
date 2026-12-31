@@ -70,8 +70,8 @@ export function getNight(timetable: Timetable, now: Date) {
 	const endOfIshaThird = after(1 / 3);
 	const endOfIsha = after(0.5);
 	const lastThird = after(2 / 3);
-	// Isha's start only counts if it falls before the first third.
-	const isha = tonight.isha && tonight.isha < endOfIshaThird ? tonight.isha : undefined;
+	// Isha's start only counts if it falls before Isha ends.
+	const isha = tonight.isha && tonight.isha < endOfIsha ? tonight.isha : undefined;
 
 	// Each step counts down to the next mark.
 	const steps: Step[] = [
@@ -127,6 +127,8 @@ export function getNight(timetable: Timetable, now: Date) {
 		{ key: 'last', label: 'Last third', time: lastThird, pos: at(lastThird) },
 		{ key: 'fajr', label: 'Fajr', time: fajr, pos: 1 }
 	);
+	// Isha can start after the first third, so put the marks back in the night's order.
+	base.sort((a, b) => a.pos - b.pos);
 	const nextKey = base.find((m) => !m.secondary && now < m.time)?.key;
 	const marks: Mark[] = base.map((m) => ({
 		...m,
