@@ -1,3 +1,6 @@
+import { getNight, type Timetable } from '@/lib/night';
+import { addDays, clockNight } from '@/lib/timetable';
+
 const KEY = '2a99f189-6e3b-4015-8fb8-ff277642561d';
 const BASE = 'https://www.londonprayertimes.com/api/times/';
 
@@ -6,43 +9,23 @@ const LONDON_TZ = 'Europe/London';
 const STORE_KEY = 'londonTimetable';
 const REFRESH_AFTER_MS = 7 * 86_400_000;
 
-/** London's date as YYYY-MM-DD (en-CA formats as ISO) and its time as HH:MM. */
-function londonNow() {
-	const now = new Date();
-	return {
-		date: new Intl.DateTimeFormat('en-CA', { timeZone: LONDON_TZ }).format(now),
-		time: new Intl.DateTimeFormat('en-GB', {
-			timeZone: LONDON_TZ,
-			hour: '2-digit',
-			minute: '2-digit',
-			hourCycle: 'h23'
-		}).format(now)
-	};
-}
-
-/** The date `days` away from a YYYY-MM-DD one. */
-function addDays(date: string, days: number): string {
-	return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
-}
-
-export interface LondonTimes {
-	maghrib: string;
-	fajr: string;
-	isha?: string;
+/** London's date as YYYY-MM-DD (en-CA formats as ISO). */
+function londonToday(): string {
+	return new Intl.DateTimeFormat('en-CA', { timeZone: LONDON_TZ }).format(new Date());
 }
 
 /** One day's Maghrib, Isha and Fajr as HH:MM. */
 type Day = [maghrib: string, isha: string, fajr: string];
 
 /** London's timetable, saved so it's still there when the API isn't. */
-interface Timetable {
+interface Saved {
 	/** Keyed by YYYY-MM-DD. */
 	days: Record<string, Day>;
 	/** When it was last downloaded, in ms. */
 	fetched: number;
 }
 
-function load(): Timetable | null {
+function load(): Saved | null {
 	try {
 		return JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null');
 	} catch {
@@ -62,8 +45,8 @@ async function fetchYear(year: number): Promise<Record<string, Day>> {
 	return days;
 }
 
-async function downloadTimetable(): Promise<Timetable> {
-	const { date: today } = londonNow();
+async function downloadTimetable(): Promise<Saved> {
+	const today = londonToday();
 	const year = Number(today.slice(0, 4));
 	// From December, save next year too, so New Year's Eve works offline.
 	const [current, next] = await Promise.all([
@@ -91,40 +74,35 @@ async function downloadTimetable(): Promise<Timetable> {
 	return table;
 }
 
-let downloading: Promise<Timetable> | undefined;
+let downloading: Promise<Saved> | undefined;
 
-function download(): Promise<Timetable> {
+function download(): Promise<Saved> {
 	downloading ??= downloadTimetable().finally(() => (downloading = undefined));
 	return downloading;
 }
 
-/** The night in progress or, once today's Fajr has passed, the one coming. */
-function tonight({ days }: Timetable): LondonTimes | null {
-	const { date: today, time } = londonNow();
-	const todayDay = days[today];
-	if (!todayDay) return null;
-
-	const lastNight = time < todayDay[2];
-	// If 31 December was never saved, 1 January's Maghrib stands in.
-	const evening = lastNight ? (days[addDays(today, -1)] ?? todayDay) : todayDay;
-	const morning = lastNight ? todayDay : days[addDays(today, 1)];
-	if (!morning) return null;
-
-	const [maghrib, isha] = evening;
-	return { maghrib, fajr: morning[2], isha: isha || undefined };
+function londonTimetable({ days }: Saved): Timetable {
+	return {
+		nightOf(date) {
+			const morning = days[addDays(date, 1)];
+			if (!morning) return null;
+			// If an evening was never saved, the next day's Maghrib stands in.
+			const [maghrib, isha] = days[date] ?? morning;
+			return clockNight(date, { maghrib, isha: isha || undefined, fajr: morning[2] });
+		}
+	};
 }
 
-/** Tonight's times, from the saved timetable where it covers them. */
-export async function fetchLondonTimes(): Promise<LondonTimes> {
+/** London's timetable, from the saved copy where it covers tonight. */
+export async function fetchLondonTimetable(): Promise<Timetable> {
 	const saved = load();
-	const times = saved && tonight(saved);
-	if (times) {
+	if (saved && getNight(londonTimetable(saved), new Date())) {
 		// Pick up corrections in the background; the saved copy serves until then.
 		if (Date.now() - saved.fetched > REFRESH_AFTER_MS) void download().catch(() => {});
-		return times;
+		return londonTimetable(saved);
 	}
 
-	const fresh = tonight(await download());
-	if (!fresh) throw new Error('No times for tonight');
+	const fresh = londonTimetable(await download());
+	if (!getNight(fresh, new Date())) throw new Error('No times for tonight');
 	return fresh;
 }

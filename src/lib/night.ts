@@ -1,4 +1,19 @@
-import { formatTime, type PrayerTimes } from '@/lib/time';
+import { formatDate, formatTime } from '@/lib/time';
+import { addDays } from '@/lib/timetable';
+
+/** The real moments that fix one night. */
+export interface NightTimes {
+	maghrib: Date;
+	/** When Isha begins, if known. */
+	isha?: Date;
+	fajr: Date;
+}
+
+/** Where a night's times come from. */
+export interface Timetable {
+	/** The night starting on `date` (YYYY-MM-DD), or null if it isn't known. */
+	nightOf(date: string): NightTimes | null;
+}
 
 export type Phase = 'before' | 'isha' | 'between' | 'last' | 'dawn';
 
@@ -8,8 +23,11 @@ export interface Mark {
 	key: MarkKey;
 	label: string;
 	time: Date;
+	/** `time` as shown on screen. */
+	clock: string;
 	/** Position along the night, 0 (Maghrib) to 1 (Fajr). */
 	pos: number;
+	passed: boolean;
 	/** The mark the countdown is running to. */
 	next?: boolean;
 	/** Shown as a small tick with no label, and never the countdown target. */
@@ -23,85 +41,109 @@ interface Step {
 	eyebrow: string;
 }
 
-/** Everything the UI needs to know about where we are in the night. `now` is before its Fajr. */
-export function getNight(times: PrayerTimes, now: Date) {
-	const start = times.maghribTime.getTime();
-	const span = times.fajrTime.getTime() - start;
+/** The night in progress or, once its Fajr has passed, the coming one. */
+function findTonight(timetable: Timetable, now: Date): NightTimes | null {
+	// Any clock's date is within a day of UTC's, and tonight began on that date or the one before.
+	const utcDate = now.toISOString().slice(0, 10);
+	for (let offset = -2; offset <= 1; offset++) {
+		const night = timetable.nightOf(addDays(utcDate, offset));
+		if (night && now < night.fajr) return night;
+	}
+	return null;
+}
+
+/** Everything the UI needs to know about tonight, or null if the timetable doesn't reach it. */
+export function getNight(timetable: Timetable, now: Date) {
+	const tonight = findTonight(timetable, now);
+	if (!tonight) return null;
+
+	const { maghrib, fajr } = tonight;
+	const start = maghrib.getTime();
+	const span = fajr.getTime() - start;
 	const f = Math.min(1, Math.max(0, (now.getTime() - start) / span));
 	const at = (time: Date) => (time.getTime() - start) / span;
+	const after = (share: number) => new Date(start + span * share);
+
+	const endOfIshaThird = after(1 / 3);
+	const endOfIsha = after(0.5);
+	const lastThird = after(2 / 3);
+	// Isha's start only counts if it falls before the first third.
+	const isha = tonight.isha && tonight.isha < endOfIshaThird ? tonight.isha : undefined;
 
 	// Each step counts down to the next mark.
 	const steps: Step[] = [
 		{
 			// The sky stays at dawn all morning, though the schedule is already tonight's.
 			phase: now.getHours() < 12 ? 'dawn' : 'before',
-			end: times.maghribTime,
+			end: maghrib,
 			eyebrow: 'Maghrib in'
 		}
 	];
-	if (times.ishaTime) {
+	if (isha) {
 		steps.push({
 			phase: 'isha',
-			end: times.ishaTime,
+			end: isha,
 			eyebrow: 'ʿIshāʾ begins in'
 		});
 	}
 	steps.push(
 		{
 			phase: 'isha',
-			end: times.endOfIsha,
+			end: endOfIsha,
 			eyebrow: 'ʿIshāʾ ends in'
 		},
 		{
 			phase: 'between',
-			end: times.lastThird,
+			end: lastThird,
 			eyebrow: 'Last third begins in'
 		},
 		{
 			phase: 'last',
-			end: times.fajrTime,
+			end: fajr,
 			eyebrow: 'Fajr in'
 		}
 	);
 	const { phase, end: target, eyebrow } = steps.find((s) => now < s.end)!;
 	const caption = `at ${formatTime(target)}`;
 
-	const base: Mark[] = [{ key: 'maghrib', label: 'Maghrib', time: times.maghribTime, pos: 0 }];
-	if (times.ishaTime) {
-		base.push({
-			key: 'isha',
-			label: 'ʿIshāʾ starts',
-			time: times.ishaTime,
-			pos: at(times.ishaTime)
-		});
+	const base: Pick<Mark, 'key' | 'label' | 'time' | 'pos' | 'secondary'>[] = [
+		{ key: 'maghrib', label: 'Maghrib', time: maghrib, pos: 0 }
+	];
+	if (isha) {
+		base.push({ key: 'isha', label: 'ʿIshāʾ starts', time: isha, pos: at(isha) });
 	}
 	base.push(
 		{
 			key: 'third',
 			label: 'ʿIshāʾ ends (⅓)',
-			time: times.endOfIshaThird,
-			pos: at(times.endOfIshaThird),
+			time: endOfIshaThird,
+			pos: at(endOfIshaThird),
 			secondary: true
 		},
-		{ key: 'half', label: 'ʿIshāʾ ends', time: times.endOfIsha, pos: at(times.endOfIsha) },
-		{ key: 'last', label: 'Last third', time: times.lastThird, pos: at(times.lastThird) },
-		{ key: 'fajr', label: 'Fajr', time: times.fajrTime, pos: 1 }
+		{ key: 'half', label: 'ʿIshāʾ ends', time: endOfIsha, pos: at(endOfIsha) },
+		{ key: 'last', label: 'Last third', time: lastThird, pos: at(lastThird) },
+		{ key: 'fajr', label: 'Fajr', time: fajr, pos: 1 }
 	);
 	const nextKey = base.find((m) => !m.secondary && now < m.time)?.key;
-	const marks = base.map((m) => ({ ...m, next: m.key === nextKey }));
+	const marks: Mark[] = base.map((m) => ({
+		...m,
+		clock: formatTime(m.time),
+		passed: now >= m.time,
+		next: m.key === nextKey
+	}));
 
 	// Where Isha's two windows sit along the night. Choice: start to ½. Permissible: to Fajr.
 	const windows = {
 		/** Undefined when Isha's start isn't known, as with manual times. */
-		start: times.ishaTime ? at(times.ishaTime) : undefined,
-		half: at(times.endOfIsha)
+		start: isha ? at(isha) : undefined,
+		half: at(endOfIsha)
 	};
 
 	return {
 		phase,
 		f,
 		/** The day this night is named for: its Maghrib's. */
-		date: times.maghribTime,
+		date: formatDate(maghrib),
 		eyebrow,
 		target,
 		caption,
@@ -111,4 +153,4 @@ export function getNight(times: PrayerTimes, now: Date) {
 	};
 }
 
-export type Night = ReturnType<typeof getNight>;
+export type Night = NonNullable<ReturnType<typeof getNight>>;

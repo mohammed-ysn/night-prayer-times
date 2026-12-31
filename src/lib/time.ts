@@ -1,48 +1,12 @@
-export interface PrayerTimes {
-	maghribTime: Date;
-	fajrTime: Date;
-	/** When Isha begins. Only known for London times, and only if it falls before the first third. */
-	ishaTime?: Date;
-	endOfIshaThird: Date;
-	endOfIsha: Date;
-	lastThird: Date;
-}
+const dateFormat = new Intl.DateTimeFormat('en-GB', {
+	weekday: 'short',
+	day: 'numeric',
+	month: 'short'
+});
 
-/** The night in progress or, once Fajr has passed, the one coming. */
-export function calculateTimes(
-	maghribStr: string,
-	fajrStr: string,
-	ishaStr: string | undefined,
-	now: Date
-): PrayerTimes {
-	const [maghribH, maghribM] = maghribStr.split(':').map(Number);
-	const [fajrH, fajrM] = fajrStr.split(':').map(Number);
-
-	// The night on screen ends at the next Fajr, and began at the Maghrib before that.
-	const fajrTime = new Date(now);
-	fajrTime.setHours(fajrH, fajrM, 0, 0);
-	if (fajrTime <= now) fajrTime.setDate(fajrTime.getDate() + 1);
-
-	const maghribTime = new Date(fajrTime);
-	maghribTime.setHours(maghribH, maghribM, 0, 0);
-	if (maghribTime >= fajrTime) maghribTime.setDate(maghribTime.getDate() - 1);
-
-	const diff = fajrTime.getTime() - maghribTime.getTime();
-
-	const endOfIshaThird = new Date(maghribTime.getTime() + diff * (1 / 3));
-	const endOfIsha = new Date(maghribTime.getTime() + diff * 0.5);
-	const lastThird = new Date(maghribTime.getTime() + diff * (2 / 3));
-
-	let ishaTime: Date | undefined;
-	if (ishaStr) {
-		const [ishaH, ishaM] = ishaStr.split(':').map(Number);
-		const candidate = new Date(maghribTime);
-		candidate.setHours(ishaH, ishaM, 0, 0);
-		if (candidate <= maghribTime) candidate.setDate(candidate.getDate() + 1);
-		if (candidate < endOfIshaThird) ishaTime = candidate;
-	}
-
-	return { maghribTime, fajrTime, ishaTime, endOfIshaThird, endOfIsha, lastThird };
+/** "Thu 31 Dec". */
+export function formatDate(date: Date): string {
+	return dateFormat.format(date);
 }
 
 export function formatTime(date: Date): string {

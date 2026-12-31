@@ -1,24 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { ManualForm } from '@/components/manual-form';
 import { Skyline } from '@/components/skyline';
 import { SourceToggle } from '@/components/source-toggle';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/use-now';
 import { getNight } from '@/lib/night';
-import { calculateTimes } from '@/lib/time';
-import { useActiveSource, useActiveTimes, usePrayerStore } from '@/stores/prayer-store';
-
-const dateFormat = new Intl.DateTimeFormat('en-GB', {
-	weekday: 'short',
-	day: 'numeric',
-	month: 'short'
-});
+import { formatDate } from '@/lib/time';
+import { useActiveSource, useActiveTimetable, usePrayerStore } from '@/stores/prayer-store';
 
 export function App() {
 	const now = useNow();
 	const source = useActiveSource();
 	const loading = usePrayerStore((s) => s.fetchState === 'loading');
-	const activeTimes = useActiveTimes();
+	const timetable = useActiveTimetable();
 
 	useEffect(() => {
 		const fetchLondon = () => void usePrayerStore.getState().fetchLondon();
@@ -29,20 +23,7 @@ export function App() {
 		return () => document.removeEventListener('visibilitychange', refresh);
 	}, []);
 
-	const times = activeTimes
-		? calculateTimes(activeTimes.maghrib, activeTimes.fajr, activeTimes.isha, now)
-		: null;
-	const night = times ? getNight(times, now) : null;
-
-	// Passing Fajr starts a new night, which needs its own London times.
-	const fajr = times?.fajrTime.getTime();
-	const previousFajr = useRef<number>(undefined);
-	useEffect(() => {
-		if (previousFajr.current && Date.now() >= previousFajr.current) {
-			void usePrayerStore.getState().fetchLondon();
-		}
-		previousFajr.current = fajr;
-	}, [fajr]);
+	const night = timetable ? getNight(timetable, now) : null;
 
 	const status =
 		source === 'london' && loading
@@ -62,7 +43,7 @@ export function App() {
 					<header className="relative z-4 flex items-center justify-between pt-[calc(env(safe-area-inset-top)+20px)] pr-5 pl-6 text-[11px] font-medium tracking-[0.1em] text-white/60 uppercase">
 						<span>
 							<span className="max-[359px]:hidden">Tonight · </span>
-							{dateFormat.format(night?.date ?? now)}
+							{night?.date ?? formatDate(now)}
 						</span>
 						<SourceToggle />
 					</header>

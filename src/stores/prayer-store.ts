@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { fetchLondonTimes } from '@/lib/api';
+import { fetchLondonTimetable } from '@/lib/api';
+import type { Timetable } from '@/lib/night';
+import { dailyTimetable } from '@/lib/timetable';
 
 const MAX_AGE_DAYS = 30;
 
@@ -12,11 +14,6 @@ export interface ManualTimes {
 	fajr: string;
 }
 
-export interface Times extends ManualTimes {
-	/** Isha start. London only. */
-	isha?: string;
-}
-
 interface PrayerState {
 	/** Which source the person prefers. Persisted. */
 	source: Source;
@@ -26,7 +23,7 @@ interface PrayerState {
 	savedDate: string | null;
 	/** Whether the ? beside the countdown has been opened. Persisted. */
 	helpSeen: boolean;
-	london: Times | null;
+	london: Timetable | null;
 	fetchState: FetchState;
 	chooseSource: (source: Source) => void;
 	markHelpSeen: () => void;
@@ -63,7 +60,7 @@ export const usePrayerStore = create<PrayerState>()(
 				if (fetchState === 'loading') return;
 				set({ fetchState: 'loading' });
 				try {
-					set({ london: await fetchLondonTimes(), fetchState: 'ok' });
+					set({ london: await fetchLondonTimetable(), fetchState: 'ok' });
 				} catch {
 					// A failed refresh keeps what's already on screen.
 					set({ fetchState: london ? 'ok' : 'error' });
@@ -98,11 +95,11 @@ export function useActiveSource(): Source {
 	return failed ? 'manual' : source;
 }
 
-/** The times to show, or null until both Maghrib and Fajr are known. */
-export function useActiveTimes(): Times | null {
+/** The timetable to show, or null until there is one. */
+export function useActiveTimetable(): Timetable | null {
 	const source = useActiveSource();
 	const london = usePrayerStore((s) => s.london);
 	const manual = usePrayerStore((s) => s.manual);
-	const times = source === 'london' ? london : manual;
-	return times && times.maghrib && times.fajr ? times : null;
+	if (source === 'london') return london;
+	return manual.maghrib && manual.fajr ? dailyTimetable(manual) : null;
 }

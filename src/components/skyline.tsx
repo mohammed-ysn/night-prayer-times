@@ -4,7 +4,7 @@ import { MarkPopover } from '@/components/mark-popover';
 import { MARK_HELP } from '@/lib/help';
 import { moonPhase } from '@/lib/moon';
 import type { Night } from '@/lib/night';
-import { formatCountdown, formatTime } from '@/lib/time';
+import { formatCountdown } from '@/lib/time';
 import { SkyCanvas } from './sky-canvas';
 import './skyline.css';
 
@@ -108,19 +108,15 @@ export function Skyline({ night, now, status, header }: SkylineProps) {
 										key={m.key}
 										aria-current={m.next ? 'true' : undefined}
 										data-secondary={m.secondary ? '' : undefined}
-										data-passed={now >= m.time ? '' : undefined}
+										data-passed={m.passed ? '' : undefined}
 										data-edge={i === 0 ? 'start' : i === all.length - 1 ? 'end' : undefined}
 										data-flip={flip ? '' : undefined}
 										style={{ left: `${m.pos * 100}%`, '--i': i } as CSSProperties}
 									>
-										<MarkPopover
-											help={MARK_HELP[m.key]}
-											meta={formatTime(m.time)}
-											className="sk-hit"
-										>
+										<MarkPopover help={MARK_HELP[m.key]} meta={m.clock} className="sk-hit">
 											<span className="sk-lamp" />
 											<span className="sk-name">{m.label}</span>
-											<time dateTime={m.time.toISOString()}>{formatTime(m.time)}</time>
+											<time dateTime={m.time.toISOString()}>{m.clock}</time>
 										</MarkPopover>
 									</li>
 								);

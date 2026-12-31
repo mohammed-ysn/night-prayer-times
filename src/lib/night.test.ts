@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { fetchLondonTimes } from '@/lib/api';
-import { getNight, type Night } from '@/lib/night';
-import { calculateTimes, formatTime } from '@/lib/time';
+import { fetchLondonTimetable } from '@/lib/api';
+import { getNight, type Timetable } from '@/lib/night';
+import { dailyTimetable, type ClockTimes } from '@/lib/timetable';
 
 /** Local wall-clock times. Tests run on London's clock (see vite.config.ts). */
 const at = (local: string) => new Date(local);
 
 /** What the screen shows of a night. */
-function shown(night: Night, now: Date) {
+function shown(timetable: Timetable, local: string) {
+	const night = getNight(timetable, at(local));
+	if (!night) throw new Error('No night');
 	return {
-		date: night.date.toLocaleDateString('en-CA'),
+		date: night.marks[0].time.toLocaleDateString('en-CA'),
 		phase: night.phase,
 		inNight: night.inNight,
 		eyebrow: night.eyebrow,
@@ -17,21 +19,14 @@ function shown(night: Night, now: Date) {
 		f: night.f,
 		windows: night.windows,
 		next: night.marks.find((m) => m.next)?.key,
-		passed: night.marks.filter((m) => now >= m.time).map((m) => m.key),
-		marks: Object.fromEntries(night.marks.map((m) => [m.key, formatTime(m.time)]))
+		passed: night.marks.filter((m) => m.passed).map((m) => m.key),
+		marks: Object.fromEntries(night.marks.map((m) => [m.key, m.clock]))
 	};
 }
 
-interface Known {
-	maghrib: string;
-	fajr: string;
-	isha?: string;
-}
-
 /** The night for times that repeat daily, as manual ones do. */
-function nightFrom({ maghrib, fajr, isha }: Known, local: string) {
-	const now = at(local);
-	return shown(getNight(calculateTimes(maghrib, fajr, isha, now), now), now);
+function nightFrom(times: ClockTimes, local: string) {
+	return shown(dailyTimetable(times), local);
 }
 
 /** One day's Maghrib, Isha and Fajr. */
@@ -41,7 +36,7 @@ type Days = Record<string, [maghrib: string, isha: string, fajr: string]>;
 async function londonNight(days: Days, local: string) {
 	vi.setSystemTime(at(local));
 	localStorage.setItem('londonTimetable', JSON.stringify({ days, fetched: Date.now() }));
-	return nightFrom(await fetchLondonTimes(), local);
+	return shown(await fetchLondonTimetable(), local);
 }
 
 describe('manual times', () => {
@@ -112,6 +107,11 @@ describe('manual times', () => {
 	});
 });
 
+test('names the night for the date of its Maghrib', () => {
+	const timetable = dailyTimetable({ maghrib: '18:00', fajr: '06:00' });
+	expect(getNight(timetable, at('2027-01-11T01:00:00'))?.date).toBe('Sun 10 Jan');
+});
+
 describe('Isha start', () => {
 	const times = { maghrib: '18:00', fajr: '06:00', isha: '19:30' };
 
@@ -174,20 +174,20 @@ describe('London timetable', () => {
 		});
 	});
 
+	// The next Fajr is a minute later here, which once put the new times back on the old night.
 	test('moves to the coming night at Fajr', async () => {
-		const sameFajr: Days = { ...days, '2027-01-02': ['16:06', '17:56', '06:26'] };
-		expect(await londonNight(sameFajr, '2027-01-01T06:26:00')).toMatchObject({
-			date: '2027-01-01',
-			marks: { maghrib: '4:05 PM', fajr: '6:26 AM' }
-		});
-	});
-
-	// A known bug: the coming night's times get put back on the night that just ended.
-	test.fails('moves to the coming night at Fajr when the next Fajr is later', async () => {
 		expect(await londonNight(days, '2027-01-01T06:26:00')).toMatchObject({
 			date: '2027-01-01',
 			marks: { maghrib: '4:05 PM', fajr: '6:27 AM' }
 		});
+	});
+
+	test('carries on to later nights without fetching again', async () => {
+		await londonNight(days, '2026-12-31T20:00:00');
+		const timetable = await fetchLondonTimetable();
+		expect(shown(timetable, '2027-01-01T20:00:00').date).toBe('2027-01-01');
+		// The last Fajr it knows of.
+		expect(getNight(timetable, at('2027-01-02T06:27:00'))).toBeNull();
 	});
 
 	test("uses the morning's Maghrib if the evening's was never saved", async () => {
